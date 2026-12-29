@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button, Container } from "@mahry/ds";
 import type { LineStatus } from "../lib/tfl";
 import Attribution from "./Attribution";
+import { cn } from "../lib/utils";
 import { StatusPanel } from "./StatusPanel";
 import { TrainIllustration } from "./TrainIllustration";
 
@@ -61,7 +62,9 @@ export function MobileNotice({
                     className="w-full"
                 />
 
-                {/* mt-auto: the button sits at the bottom edge on tall screens */}
+                {/* mt-auto: the button sits at the bottom edge on tall screens.
+                    A tap is too short to see Mahry's pressed colour, so we hold it
+                    for as long as the button says "Link copied". */}
                 <Button
                     variant="secondary"
                     label={
@@ -73,7 +76,11 @@ export function MobileNotice({
                     }
                     onClick={copyLink}
                     aria-live="polite"
-                    className="mt-auto h-12 w-full shrink-0"
+                    className={cn(
+                        "mt-auto h-12 w-full shrink-0",
+                        copy === "copied" &&
+                            "bg-action-secondary-press shadow-none hover:bg-action-secondary-press",
+                    )}
                 />
 
                 {/* The status data is TfL's, so the licence credits go here too */}
