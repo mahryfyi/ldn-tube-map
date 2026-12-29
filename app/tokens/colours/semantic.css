@@ -7,8 +7,11 @@
        Light: official TfL. Dark: lifted for the dark ground. */
     --color-line-bakerloo: var(--semantic-line-bakerloo);
     --color-line-central: var(--semantic-line-central);
+    --color-line-circle: var(--semantic-line-circle);
     --color-line-district: var(--semantic-line-district);
+    --color-line-hammersmith-city: var(--semantic-line-hammersmith-city);
     --color-line-jubilee: var(--semantic-line-jubilee);
+    --color-line-metropolitan: var(--semantic-line-metropolitan);
     --color-line-northern: var(--semantic-line-northern);
     --color-line-piccadilly: var(--semantic-line-piccadilly);
     --color-line-victoria: var(--semantic-line-victoria);
@@ -17,8 +20,11 @@
     /* Dark shade of each line: station bead outline and train pill fill (Light only) */
     --color-line-dark-bakerloo: var(--semantic-line-dark-bakerloo);
     --color-line-dark-central: var(--semantic-line-dark-central);
+    --color-line-dark-circle: var(--semantic-line-dark-circle);
     --color-line-dark-district: var(--semantic-line-dark-district);
+    --color-line-dark-hammersmith-city: var(--semantic-line-dark-hammersmith-city);
     --color-line-dark-jubilee: var(--semantic-line-dark-jubilee);
+    --color-line-dark-metropolitan: var(--semantic-line-dark-metropolitan);
     --color-line-dark-northern: var(--semantic-line-dark-northern);
     --color-line-dark-piccadilly: var(--semantic-line-dark-piccadilly);
     --color-line-dark-victoria: var(--semantic-line-dark-victoria);
@@ -51,8 +57,11 @@
 [data-theme="light"] {
     --semantic-line-bakerloo: var(--palette-tfl-bakerloo);
     --semantic-line-central: var(--palette-tfl-central);
+    --semantic-line-circle: var(--palette-tfl-circle);
     --semantic-line-district: var(--palette-tfl-district);
+    --semantic-line-hammersmith-city: var(--palette-tfl-hammersmith-city);
     --semantic-line-jubilee: var(--palette-tfl-jubilee);
+    --semantic-line-metropolitan: var(--palette-tfl-metropolitan);
     --semantic-line-northern: var(--palette-tfl-northern);
     --semantic-line-piccadilly: var(--palette-tfl-piccadilly);
     --semantic-line-victoria: var(--palette-tfl-victoria);
@@ -60,8 +69,11 @@
 
     --semantic-line-dark-bakerloo: var(--palette-tfl-bakerloo-shade);
     --semantic-line-dark-central: var(--palette-tfl-central-shade);
+    --semantic-line-dark-circle: var(--palette-tfl-circle-shade);
     --semantic-line-dark-district: var(--palette-tfl-district-shade);
+    --semantic-line-dark-hammersmith-city: var(--palette-tfl-hammersmith-city-shade);
     --semantic-line-dark-jubilee: var(--palette-tfl-jubilee-shade);
+    --semantic-line-dark-metropolitan: var(--palette-tfl-metropolitan-shade);
     --semantic-line-dark-northern: var(--palette-tfl-northern);
     --semantic-line-dark-piccadilly: var(--palette-tfl-piccadilly);
     --semantic-line-dark-victoria: var(--palette-tfl-victoria-shade);
@@ -88,8 +100,11 @@
 [data-theme="dark"] {
     --semantic-line-bakerloo: var(--palette-tfl-bakerloo-lifted);
     --semantic-line-central: var(--palette-tfl-central-lifted);
+    --semantic-line-circle: var(--palette-tfl-circle);
     --semantic-line-district: var(--palette-tfl-district-lifted);
+    --semantic-line-hammersmith-city: var(--palette-tfl-hammersmith-city);
     --semantic-line-jubilee: var(--palette-tfl-jubilee-lifted);
+    --semantic-line-metropolitan: var(--palette-tfl-metropolitan-lifted);
     --semantic-line-northern: var(--palette-tfl-northern-lifted);
     --semantic-line-piccadilly: var(--palette-tfl-piccadilly-lifted);
     --semantic-line-victoria: var(--palette-tfl-victoria-lifted);

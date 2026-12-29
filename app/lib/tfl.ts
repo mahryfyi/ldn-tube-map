@@ -106,13 +106,19 @@ export type Train = {
   destination?: string;
 };
 
+// TfL's station names without the ending: "Wimbledon Underground Station" ->
+// "Wimbledon". One is written differently: "Paddington (H&C Line)-Underground".
+function shortName(name: string) {
+  return name.replace(/( Underground Station|-Underground)$/, "");
+}
+
 // The end of the line this train is heading for, in short form ("Wimbledon").
 // A train's predictions all agree, but TfL leaves the field empty on some of
 // them, so we take the first one that has it. Failing that, `towards`.
 // Nothing usable: undefined, and the callout simply leaves the row out.
 function destinationOf(preds: Prediction[]): string | undefined {
   for (const p of preds) {
-    const name = p.destinationName?.replace(/ Underground Station$/, "");
+    const name = p.destinationName && shortName(p.destinationName);
     if (name) return name;
   }
   for (const p of preds) {
@@ -165,7 +171,7 @@ export function buildNetwork(
       if (!stations.has(s.id)) {
         stations.set(s.id, {
           id: s.id,
-          name: s.name.replace(" Underground Station", ""),
+          name: shortName(s.name),
           lon: s.lon,
           lat: s.lat,
         });
@@ -248,6 +254,59 @@ function stationBehindFromText(
   return hits.length === 1 ? hits[0] : undefined;
 }
 
+// These four lines share track, and TfL lists some trains in more than one of
+// their feeds (mostly in Hammersmith & City's). Drawn as they come, those
+// trains would appear twice. Elsewhere the same ID can be a different train,
+// so no other lines are compared.
+const SHARED_LINES = ["metropolitan", "district", "circle", "hammersmith-city"];
+
+// Give each shared train to ONE line, and remove it from the others. Every line
+// that lists a train gets a score in seconds, and the lowest score keeps it:
+//  - start with the time to its next stop there: the feed where the train is
+//    due soonest knows where it is now, the other lists a later trip
+//  - no destination given: a huge penalty, because borrowed entries usually
+//    leave it blank ("Check Front of Train")
+//  - and if nobody gives one, H&C comes last: it does nearly all the borrowing
+const NO_DESTINATION_PENALTY = 100_000; // bigger than any real waiting time
+const NOTHING_UPCOMING = 10_000; // only stops it has just reached
+
+export function removeBorrowedTrains(
+  byLine: Map<string, Prediction[]>,
+  nowMs = Date.now()
+): Map<string, Prediction[]> {
+  // Train ID -> the line with the lowest score so far
+  const owner = new Map<string, { line: string; score: number }>();
+
+  for (const line of SHARED_LINES) {
+    // This line's predictions, grouped by train
+    const byTrain = new Map<string, Prediction[]>();
+    for (const p of byLine.get(line) ?? []) {
+      // Long passed: computeTrains ignores these, so they can't win a train
+      if (secondsUntil(p, nowMs) < -DWELL_SECONDS) continue;
+      byTrain.set(p.vehicleId, [...(byTrain.get(p.vehicleId) ?? []), p]);
+    }
+
+    for (const [id, preds] of byTrain) {
+      const upcoming = preds.map((p) => secondsUntil(p, nowMs)).filter((s) => s >= 0);
+      let score = Math.min(NOTHING_UPCOMING, ...upcoming);
+      if (!preds.some((p) => p.destinationName)) {
+        score += NO_DESTINATION_PENALTY;
+        if (line === "hammersmith-city") score += NO_DESTINATION_PENALTY;
+      }
+      const best = owner.get(id);
+      if (!best || score < best.score) owner.set(id, { line, score });
+    }
+  }
+
+  const result = new Map(byLine);
+  for (const line of SHARED_LINES) {
+    const predictions = byLine.get(line);
+    if (!predictions) continue; // this line's request failed
+    result.set(line, predictions.filter((p) => owner.get(p.vehicleId)?.line === line));
+  }
+  return result;
+}
+
 // From predictions to train positions, for any line (single route or branching).
 export function computeTrains(
   line: string,
@@ -262,6 +321,9 @@ export function computeTrains(
     // Unrelated trains would share it and be merged into one pill that jumps
     // between them, so skip them.
     if (/^0*$/.test(p.vehicleId ?? "")) continue;
+    // Arrivals can mention a stop the route doesn't have (Metropolitan: Neasden).
+    // We can't place it, so ignore that stop and keep the train's other ones.
+    if (!network.stations.has(p.naptanId)) continue;
     const list = byTrain.get(p.vehicleId) ?? [];
     list.push({ ...p, secs: secondsUntil(p, nowMs) });
     byTrain.set(p.vehicleId, list);

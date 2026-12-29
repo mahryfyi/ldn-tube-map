@@ -12,7 +12,9 @@ import {
     fetchRoute,
     fetchStatuses,
     positionAt,
+    removeBorrowedTrains,
     type LineStatus,
+    type Prediction,
     type Train,
 } from "./lib/tfl";
 import {
@@ -30,6 +32,7 @@ import {
     type Anchor,
     type Track,
 } from "./lib/track";
+import { alignSharedTrack, buildLanes, ontoStripe } from "./lib/shared-track";
 import { StatusPanel } from "./components/StatusPanel";
 import { LiveIndicator } from "./components/LiveIndicator";
 import { MobileNotice } from "./components/MobileNotice";
@@ -41,7 +44,11 @@ const STATUS_POLL_MS = 60_000; // line status changes slowly: every minute
 const GLIDE_MS = 1500; // a small correction slides over at least this long...
 const GLIDE_MAX_MS = 6000; // ...a big one takes longer, but never more than this
 const GLIDE_M_PER_S = 500; // speed limit for corrections: 0.5 km per second
-const DEG_TO_M = 111_320; // rough metres per degree, for off-track gaps
+const DEG_TO_M = 111_320; // rough metres per degree, for straight-line gaps
+// Never glide the long way round a loop: if the gap along the track is this many
+// times the straight-line gap (plus some slack), the pill snaps instead.
+const DETOUR_RATIO = 3;
+const DETOUR_SLACK_M = 1000;
 const FRAME_MS = 50; // redraw the trains at most every 50ms (~20 times a second)
 const CALLOUT_EXIT_MS = 100; // callout fade-out; matches the transition in lib/callout.css
 // No good update for this long = the trains are stale (two missed polls). Measured
@@ -204,7 +211,7 @@ export default function Home() {
 
         map.on("load", async () => {
             // Fetch every line's stations and shape (in parallel)
-            const routes = await Promise.all(
+            const fetched = await Promise.all(
                 MAP_LINES.map(async (line) => ({
                     line,
                     ...(await fetchRoute(line.id)),
@@ -212,10 +219,16 @@ export default function Home() {
             );
             if (cancelled) return;
 
+            // Lines on the same track follow the same curve
+            const routes = alignSharedTrack(fetched);
+
             // Each line's track, measured once, so trains can follow it
             const tracks = new Map(
                 routes.map((r) => [r.line.id, buildTrack(r.shape)]),
             );
+
+            // Which stripe each line has where track is shared
+            const lanes = buildLanes(routes);
 
             // Bottom to top: casings, cores, stations, trains
             addTubeLines(map, routes);
@@ -342,9 +355,26 @@ export default function Home() {
                 }
 
                 const reduce = reducedMotion();
-                const placed = [...tracked.values()].map((t) =>
-                    placeTrain(t, now, tracks.get(t.train.line), reduce),
-                );
+                const zoom = map.getZoom();
+                const placed = [...tracked.values()].map((t) => {
+                    const p = placeTrain(t, now, tracks.get(t.train.line), reduce);
+                    if (!t.anchor || p.dist === null) return p; // off track
+                    // Last step: from the middle of the track to its own stripe.
+                    // Only for drawing: all the sums above use the middle.
+                    const trackBearing =
+                        t.anchor.dir === 1 ? p.bearing : p.bearing - 180;
+                    const spot = ontoStripe(
+                        p.train,
+                        lanes.get(t.train.line)?.[t.anchor.line],
+                        p.dist,
+                        trackBearing,
+                        zoom,
+                    );
+                    return {
+                        ...p,
+                        train: { ...p.train, lon: spot.lon, lat: spot.lat },
+                    };
+                });
                 const source = map.getSource(
                     "trains",
                 ) as mapboxgl.GeoJSONSource;
@@ -365,13 +395,7 @@ export default function Home() {
             async function updateTrains() {
                 // allSettled: if one line's request fails, the other lines still update
                 const results = await Promise.allSettled(
-                    routes.map(async ({ line, network }) =>
-                        computeTrains(
-                            line.id,
-                            network,
-                            await fetchArrivals(line.id),
-                        ),
-                    ),
+                    routes.map(({ line }) => fetchArrivals(line.id)),
                 );
                 if (cancelled) return;
                 // Never fail silently: say in the console which line went wrong
@@ -389,8 +413,16 @@ export default function Home() {
                     setFeed((f) => ({ ...f, failed: true }));
                     return;
                 }
-                const trains = results.flatMap((r) =>
-                    r.status === "fulfilled" ? r.value : [],
+                // Line ID -> its predictions, for the lines that answered. All of them
+                // are needed before we can tell which line a shared train belongs to.
+                const arrivals = new Map<string, Prediction[]>();
+                results.forEach((r, i) => {
+                    if (r.status === "fulfilled")
+                        arrivals.set(routes[i].line.id, r.value);
+                });
+                const owned = removeBorrowedTrains(arrivals);
+                const trains = routes.flatMap(({ line, network }) =>
+                    computeTrains(line.id, network, owned.get(line.id) ?? []),
                 );
 
                 // Don't draw anything here: just record the news. The loop draws.
@@ -500,9 +532,19 @@ export default function Home() {
                         target.dist !== null &&
                         old?.anchor?.line === anchor?.line
                     ) {
-                        // Both on the same track line: glide along it
-                        next.offsetDist = shown.dist - target.dist;
-                        gapM = Math.abs(next.offsetDist);
+                        // Both on the same track line: glide along it...
+                        const along = shown.dist - target.dist;
+                        const straight =
+                            Math.hypot(
+                                shown.train.lon - target.train.lon,
+                                shown.train.lat - target.train.lat,
+                            ) * DEG_TO_M;
+                        // ...unless that means going round a loop (Circle: Edgware
+                        // Road is at both ends of it). Then leave the offset at 0.
+                        const detour =
+                            Math.abs(along) > straight * DETOUR_RATIO + DETOUR_SLACK_M;
+                        if (!detour) next.offsetDist = along;
+                        gapM = detour ? straight : Math.abs(along);
                     } else {
                         // Otherwise a straight slide (rare: off-track stretches)
                         slid = true;

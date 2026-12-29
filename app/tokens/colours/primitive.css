@@ -20,16 +20,21 @@
        enough, so they use their official colour. */
     --palette-tfl-bakerloo-shade: #493012;
     --palette-tfl-central-shade: #491512;
+    --palette-tfl-circle-shade: #4a3f0f;
     --palette-tfl-district-shade: #124926;
+    --palette-tfl-hammersmith-city-shade: #4a2a33;
     --palette-tfl-jubilee-shade: #2c2e30;
+    --palette-tfl-metropolitan-shade: #3f1029;
     --palette-tfl-victoria-shade: #123a49;
     --palette-tfl-waterloo-city-shade: #1d3e33;
 
-    /* Line colours lifted for a dark ground. Waterloo & City is light enough as it is. */
+    /* Line colours lifted for a dark ground. Circle, Hammersmith & City and
+       Waterloo & City are light enough as they are. */
     --palette-tfl-bakerloo-lifted: #e08a1e;
     --palette-tfl-central-lifted: #ff4a3d;
     --palette-tfl-district-lifted: #1fbf5b;
     --palette-tfl-jubilee-lifted: #8e959c; /* mid-grey, to separate it from Northern */
+    --palette-tfl-metropolitan-lifted: #d6338a;
     --palette-tfl-northern-lifted: #f2f2f2; /* light, because black can't glow */
     --palette-tfl-piccadilly-lifted: #3d7bff;
     --palette-tfl-victoria-lifted: #29b8f5;

@@ -23,17 +23,21 @@ export const palette = {
     shade: {
         bakerloo: "#493012",
         central: "#491512",
+        circle: "#4A3F0F",
         district: "#124926",
+        "hammersmith-city": "#4A2A33",
         jubilee: "#2C2E30",
+        metropolitan: "#3F1029",
         victoria: "#123A49",
         "waterloo-city": "#1D3E33",
     },
-    // Lifted for a dark ground (Waterloo & City is light enough as it is)
+    // Lifted for a dark ground (Circle, Hammersmith & City and Waterloo & City are light enough as they are)
     lifted: {
         bakerloo: "#E08A1E",
         central: "#FF4A3D",
         district: "#1FBF5B",
         jubilee: "#8E959C", // mid-grey, to separate it from Northern
+        metropolitan: "#D6338A",
         northern: "#F2F2F2", // light, because black can't glow
         piccadilly: "#3D7BFF",
         victoria: "#29B8F5",
@@ -59,8 +63,11 @@ const status = {
 const lineDark = {
     bakerloo: p.shade.bakerloo,
     central: p.shade.central,
+    circle: p.shade.circle,
     district: p.shade.district,
+    "hammersmith-city": p.shade["hammersmith-city"],
     jubilee: p.shade.jubilee,
+    metropolitan: p.shade.metropolitan,
     northern: p.tfl.northern,
     piccadilly: p.tfl.piccadilly,
     victoria: p.shade.victoria,
@@ -72,8 +79,11 @@ const light = {
     line: {
         bakerloo: p.tfl.bakerloo,
         central: p.tfl.central,
+        circle: p.tfl.circle,
         district: p.tfl.district,
+        "hammersmith-city": p.tfl["hammersmith-city"],
         jubilee: p.tfl.jubilee,
+        metropolitan: p.tfl.metropolitan,
         northern: p.tfl.northern,
         piccadilly: p.tfl.piccadilly,
         victoria: p.tfl.victoria,
@@ -92,8 +102,11 @@ const dark = {
     line: {
         bakerloo: p.lifted.bakerloo,
         central: p.lifted.central,
+        circle: p.tfl.circle,
         district: p.lifted.district,
+        "hammersmith-city": p.tfl["hammersmith-city"],
         jubilee: p.lifted.jubilee,
+        metropolitan: p.lifted.metropolitan,
         northern: p.lifted.northern,
         piccadilly: p.lifted.piccadilly,
         victoria: p.lifted.victoria,

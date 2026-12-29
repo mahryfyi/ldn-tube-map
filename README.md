@@ -2,7 +2,8 @@
 
 A geographic London Underground map with live-ish trains. TfL publishes no train
 positions, only predicted arrivals at stations, so each train's position is
-estimated from those predictions and glides between updates.
+estimated from those predictions and glides between updates. All 11 Tube lines are
+on the map.
 
 A learning prototype: built to understand how APIs work (keys, proxies, polling,
 rate limits, GeoJSON). Estimates sometimes jump; that's expected.
@@ -37,8 +38,14 @@ See `.env.example` for details.
   the secret key, cache answers for 20 seconds and pass TfL's reply on.
 - `app/page.tsx` draws the map (Mapbox GL JS) and polls for trains every 30 s.
 - `app/lib/` holds the logic: TfL data and train estimates (`tfl.ts`, `track.ts`,
-  `smooth.ts`), map layers (`map-layers.ts`), the hover callout (`callout.ts`) and
+  `smooth.ts`), lines that share track (`shared-track.ts`), map layers (`map-layers.ts`), the hover callout (`callout.ts`) and
   look-and-feel constants (`line.config.ts`).
+- Where lines share track, they follow one curve and are drawn side by side, and
+  each train rides its own line's stripe. Stripe width and gap are `STRIPE_WIDTH`
+  and `STRIPE_GAP` in `line.config.ts`.
+- TfL lists some trains under more than one line (mostly in Hammersmith & City's
+  feed). `removeBorrowedTrains` in `tfl.ts` gives each train to one line, so it
+  isn't drawn twice.
 - `app/components/` holds the UI. Buttons, cards and type come from
   [Mahry DS](https://github.com/mahryme/mahry-ds).
 - `app/tokens/` holds the colours, in the Mahry DS layout: `colours/primitive.css`

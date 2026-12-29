@@ -13,10 +13,13 @@ import {
   HALO,
   INTERCHANGE,
   STATION_LABEL,
+  STRIPE_GAP,
+  STRIPE_WIDTH,
   THEME,
   TRAIN,
   byZoom,
 } from "./line.config";
+import { buildStripes, linesByLink, linkKey } from "./shared-track";
 import { clean, type Network } from "./tfl";
 
 export type Route = { line: { id: string }; network: Network; shape: number[][][] };
@@ -37,6 +40,15 @@ function byLine(colours: Record<string, string>, fallback = "#888888") {
 }
 export const lineColourExpr = () => byLine(T.line);
 
+// Like byZoom, but each value is multiplied by a property of the feature, and
+// can have a fixed number of pixels added: value × feature[property] + extra
+function byZoomTimes(stops: number[], property: string, extra?: number[]) {
+  const out = stops.map((v, i) =>
+    i % 2 === 0 ? v : ["+", extra?.[i] ?? 0, ["*", v, ["get", property]]]
+  );
+  return ["interpolate", ["linear"], ["zoom"], ...out] as unknown as number;
+}
+
 // --- Lines ----------------------------------------------------------------
 // One source for all lines, drawn in passes across ALL lines: every casing
 // first, then every core. (Dark: halo, glow, core.) If we went line by line,
@@ -46,16 +58,39 @@ export function addTubeLines(map: mapboxgl.Map, routes: Route[]) {
     type: "geojson",
     data: {
       type: "FeatureCollection",
-      features: routes.map(({ line, shape }) => ({
+      // `width` is a fraction of the full line width (CORE.width); `shift` is how
+      // many places sideways the stripe sits (0 = centre)
+      features: buildStripes(routes).map(({ line, count, shift, coords }) => ({
         type: "Feature",
-        properties: { line: line.id },
-        geometry: { type: "MultiLineString", coordinates: shape },
+        properties: { line, width: STRIPE_WIDTH[count] ?? 0.5, shift },
+        geometry: { type: "LineString", coordinates: coords },
       })),
     },
   });
 
   const layout = { "line-join": "round", "line-cap": "round" } as const;
   const colour = lineColourExpr();
+
+  // The core at each zoom, times this stripe's own fraction
+  const coreWidth = byZoomTimes(CORE.width, "width");
+  // Sideways shift in pixels: + is to the right of the direction it's drawn in.
+  // One place over = one stripe width plus the gap.
+  const offset = [
+    "interpolate",
+    ["linear"],
+    ["zoom"],
+    ...CORE.width.map((v, i) =>
+      i % 2 === 0
+        ? v
+        : ["*", ["get", "shift"], ["+", STRIPE_GAP[i], ["*", v, ["get", "width"]]]]
+    ),
+  ] as unknown as number;
+  // Casing: the stripe plus the same white margin a full-width line gets
+  const casingWidth = byZoomTimes(
+    CORE.width,
+    "width",
+    CASING.width.map((v, i) => (i % 2 ? v - CORE.width[i] : 0))
+  );
 
   if (THEME === "light") {
     // White casing, a little wider than the core, so crossing and parallel
@@ -69,7 +104,8 @@ export function addTubeLines(map: mapboxgl.Map, routes: Route[]) {
       paint: {
         "line-color": CASING.colour,
         "line-opacity": CASING.opacity,
-        "line-width": byZoom(CASING.width),
+        "line-width": casingWidth,
+        "line-offset": offset,
         "line-emissive-strength": 1,
       },
     });
@@ -85,6 +121,7 @@ export function addTubeLines(map: mapboxgl.Map, routes: Route[]) {
         "line-color": colour,
         "line-opacity": HALO.opacity,
         "line-width": byZoom(HALO.width),
+        "line-offset": offset,
         "line-blur": byZoom(HALO.blur),
         "line-emissive-strength": 1, // stays vivid whatever the light preset
       },
@@ -99,6 +136,7 @@ export function addTubeLines(map: mapboxgl.Map, routes: Route[]) {
         "line-color": colour,
         "line-opacity": GLOW.opacity,
         "line-width": byZoom(GLOW.width),
+        "line-offset": offset,
         "line-blur": byZoom(GLOW.blur),
         "line-emissive-strength": 1,
       },
@@ -113,20 +151,30 @@ export function addTubeLines(map: mapboxgl.Map, routes: Route[]) {
     paint: {
       "line-color": colour,
       "line-opacity": CORE.opacity,
-      "line-width": byZoom(CORE.width),
+      "line-width": coreWidth,
+      "line-offset": offset,
       "line-emissive-strength": 1,
     },
   });
 }
 
 // --- Stations -------------------------------------------------------------
-// A station served by 2+ of our lines is an interchange. We match by cleaned
-// name, not ID: the same interchange can have a different ID on each line.
+// A station is an interchange if 2+ of our lines serve it AND they don't all
+// run through it together: at Bow Road, H&C and District use the same platforms,
+// so it's an ordinary stop. We match by cleaned name, not ID: the same
+// interchange can have a different ID on each line.
 export function buildStations(routes: Route[]) {
   const byName = new Map<
     string,
-    { name: string; lon: number; lat: number; lines: Set<string> }
+    {
+      name: string;
+      lon: number;
+      lat: number;
+      lines: Set<string>;
+      links: Set<string>; // the pieces of track that meet here
+    }
   >();
+  const users = linesByLink(routes);
   for (const { line, network } of routes) {
     for (const s of network.stations.values()) {
       const key = clean(s.name);
@@ -135,8 +183,11 @@ export function buildStations(routes: Route[]) {
         lon: s.lon,
         lat: s.lat,
         lines: new Set<string>(),
+        links: new Set<string>(),
       };
       entry.lines.add(line.id);
+      for (const other of network.neighbours.get(s.id) ?? [])
+        entry.links.add(linkKey(s.id, other));
       byName.set(key, entry);
     }
   }
@@ -145,10 +196,13 @@ export function buildStations(routes: Route[]) {
     features: [...byName.values()].map((s) => ({
       type: "Feature" as const,
       // A bead belongs to one line, so it also carries that line's id
-      // (for its outline colour). Interchanges have no single line.
+      // (for its outline colour). Shared stops and interchanges have none.
       properties: {
         name: s.name,
-        interchange: s.lines.size >= 2,
+        // Some piece of track here isn't used by all the lines = they part ways
+        interchange: [...s.links].some(
+          (link) => (users.get(link)?.length ?? 0) < s.lines.size
+        ),
         line: s.lines.size === 1 ? [...s.lines][0] : "",
       },
       geometry: { type: "Point" as const, coordinates: [s.lon, s.lat] },

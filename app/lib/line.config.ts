@@ -45,6 +45,32 @@ export const CORE = {
   width: [8, 2.5, 16, 8], // z16 → 8px, the track height in Figma
 };
 
+// Lines sharing track are drawn side by side (shared-track.ts). Each stripe is
+// thinner than a full line, so a bundle doesn't get too fat:
+// number of lines sharing → stripe width, as a fraction of CORE.width.
+export const STRIPE_WIDTH: Record<number, number> = { 1: 1, 2: 0.75, 3: 0.65 };
+// The sliver of white between two stripes, in pixels: [zoom, px, zoom, px].
+// Uses the same zoom levels as CORE.width.
+export const STRIPE_GAP = [8, 0.5, 16, 2];
+
+// The value of some stops at one zoom, worked out here instead of by Mapbox
+function atZoom(stops: Stops, zoom: number) {
+  if (zoom <= stops[0]) return stops[1];
+  for (let i = 2; i < stops.length; i += 2) {
+    if (zoom > stops[i]) continue;
+    const t = (zoom - stops[i - 2]) / (stops[i] - stops[i - 2]);
+    return stops[i - 1] + (stops[i + 1] - stops[i - 1]) * t;
+  }
+  return stops[stops.length - 1];
+}
+
+// How many pixels sideways a stripe sits. The same sum as "line-offset" in
+// map-layers.ts: keep the two in step, or trains drift off their stripe.
+export function stripeOffsetPx(shift: number, count: number, zoom: number) {
+  const width = STRIPE_WIDTH[count] ?? 0.5;
+  return shift * (atZoom(STRIPE_GAP, zoom) + atZoom(CORE.width, zoom) * width);
+}
+
 // --- Lines (Dark, later): three passes, halo, glow, core. Off for now.
 export const GLOW_ENABLED = false;
 

@@ -18,14 +18,7 @@ function levelOf(severity: number): StatusLevel {
     return "severe";
 }
 
-// ["A", "B", "C"] → "A, B and C"
-function joinNames(names: string[]) {
-    if (names.length < 2) return names.join("");
-    return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-}
-
 const ON_MAP = LINES.filter((l) => l.onMap);
-const OFF_MAP = LINES.filter((l) => !l.onMap);
 
 export function StatusPanel({
     statuses,
@@ -72,19 +65,6 @@ export function StatusPanel({
                 })}
             </ul>
             <Divider />
-            <p className="text-caption-default font-medium text-fg-secondary">
-                {joinNames(OFF_MAP.map((l) => l.name))} aren’t on the map yet.
-                Check their status on{" "}
-                <a
-                    href="https://tfl.gov.uk/tube-dlr-overground/status/"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="underline"
-                >
-                    tfl.gov.uk
-                </a>
-                .
-            </p>
             {/* min-h-6: the row keeps its height before the first update arrives */}
             <div className="flex min-h-6 items-center">
                 {updatedAt !== null && (

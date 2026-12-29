@@ -43,11 +43,22 @@ export function buildTrack(shape: number[][][]): Track {
   });
 }
 
-// The point on a track line closest to [lon, lat]: how far along the line it
-// is (`dist`) and how far away from the line the original point was (`off`).
-function project(line: TrackLine, lon: number, lat: number) {
+// A line can pass the same station twice (the Circle line starts at Edgware
+// Road, loops round and comes back to it). Two spots count as separate visits
+// if they are at least this far apart along the line...
+const SAME_VISIT_M = 200;
+// ...and both are as close to the station as each other, give or take this.
+const VISIT_TOLERANCE_M = 5;
+
+// A place on a track line: how far along the line it is (`dist`) and how far
+// away from the line the original point was (`off`).
+type Spot = { dist: number; off: number };
+
+// Where does a track line pass [lon, lat]? Usually one spot, the closest point.
+// Two if the line passes that station twice.
+function project(line: TrackLine, lon: number, lat: number): Spot[] {
   const [px, py] = toXY(lon, lat);
-  let best = { dist: 0, off: Infinity };
+  const spots: Spot[] = []; // the closest point of every little piece of line
   for (let i = 1; i < line.pts.length; i++) {
     const [ax, ay] = line.pts[i - 1];
     const [bx, by] = line.pts[i];
@@ -57,7 +68,29 @@ function project(line: TrackLine, lon: number, lat: number) {
     // How far along this little piece the closest point is (0 = start, 1 = end)
     const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2));
     const off = Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
-    if (off < best.off) best = { dist: line.cum[i - 1] + t * Math.sqrt(len2), off };
+    spots.push({ dist: line.cum[i - 1] + t * Math.sqrt(len2), off });
+  }
+
+  // Closest first, then keep only the separate visits
+  spots.sort((a, b) => a.off - b.off);
+  const visits: Spot[] = [];
+  for (const s of spots) {
+    if (s.off > spots[0].off + VISIT_TOLERANCE_M) break;
+    if (visits.every((v) => Math.abs(v.dist - s.dist) > SAME_VISIT_M)) visits.push(s);
+  }
+  return visits;
+}
+
+// Of all the spots for two stations, the pair closest together along the line:
+// a train takes the short hop between neighbours, not the trip round the loop.
+function closestPair(as: Spot[], bs: Spot[]): [Spot, Spot] | undefined {
+  let best: [Spot, Spot] | undefined;
+  let bestGap = Infinity;
+  for (const a of as) {
+    for (const b of bs) {
+      const gap = Math.abs(b.dist - a.dist);
+      if (gap < bestGap) [best, bestGap] = [[a, b], gap];
+    }
   }
   return best;
 }
@@ -82,8 +115,12 @@ export function anchorBetween(
   let best: Anchor | null = null;
   let bestScore = Infinity;
   for (let i = 0; i < track.length; i++) {
-    const a = project(track[i], from.lon, from.lat);
-    const b = target ? project(track[i], target.lon, target.lat) : { dist: a.dist, off: 0 };
+    const fromSpots = project(track[i], from.lon, from.lat);
+    // No target (standing, next stop unknown): pair the station with itself
+    const targetSpots = target ? project(track[i], target.lon, target.lat) : fromSpots;
+    const pair = closestPair(fromSpots, targetSpots);
+    if (!pair) continue;
+    const [a, b] = pair;
     if (a.off > MAX_OFF_TRACK_M || b.off > MAX_OFF_TRACK_M) continue;
     // Small bonus for the line used last time
     const score = a.off + b.off - (i === prefer ? 50 : 0);
